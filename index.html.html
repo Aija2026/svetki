@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="lv">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Interaktīva 3D Ziemassvētku kartīte</title>
+
+  <!-- Priekšskatījuma virsraksts, apraksts un bilde (Open Graph) -->
+  <meta property="og:title" content="Interaktīva 3D Ziemassvētku eglīte" />
+  <meta property="og:description" content="Pagriez eglīti, ieskaties zem tās un izlozē savu svētku novēlējumu!" />
+  <meta property="og:image" content="https://aija2026.github.io/tavarepo/eglite.jpg" />
+  <meta property="og:type" content="website" />
+
+  <!-- Priekš X/Twitter un dažu čatu lielāka izmēra kartītes -->
+  <meta name="twitter:card" content="summary_large_image" />
+
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: radial-gradient(circle at center, #1b2845 0%, #0d1321 100%);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      color: white;
+      touch-action: none;
+    }
+    canvas { display: block; touch-action: none; }
+    #top-ui {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      z-index: 10;
+    }
+    #bottom-ui {
+      position: absolute;
+      bottom: 24px;
+      left: 16px;
+      right: 16px;
+      z-index: 10;
+      text-align: center;
+      pointer-events: none;
+    }
+    h2 {
+      margin: 0;
+      font-size: clamp(16px, 4.5vw, 22px);
+      text-shadow: 0 2px 8px rgba(0,0,0,0.8);
+      color: #ffe082;
+    }
+    button {
+      padding: 10px 16px;
+      cursor: pointer;
+      background: rgba(255,255,255,0.14);
+      backdrop-filter: blur(6px);
+      color: white;
+      border: 1px solid rgba(255,215,0,0.65);
+      border-radius: 8px;
+      transition: 0.25s;
+      font-size: 14px;
+    }
+    button:active { transform: scale(0.96); }
+    button:hover { background: rgba(255,215,0,0.28); }
+  </style>
+</head>
+<body>
+  <div id="top-ui">
+    <button id="toggleSpin">Lai griežas pati: IESLĒGTS</button>
+  </div>
+
+  <div id="bottom-ui">
+    <h2>Pagriez eglīti un atrodi novēlējumu</h2>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const wishes = [
+      "Lai dzīvē viss griežas uz labo pusi – ne tikai eglīte!",
+      "Lai rūpes kūst ātrāk nekā sniegs uz palodzes, bet prieks turas ilgāk nekā piparkūkas!",
+      "Lai Jaunajā gadā vairāk brīnumu un mazāk kļūdu paziņojumu!",
+      "Lai visas dzīves svarīgākās pogas strādā, bet problēmas pašas aizveras!",
+      "Lai katra diena atnes vismaz vienu iemeslu pasmaidīt un nevienu iemeslu steigties!",
+      "Lai dzīve patīkami pārsteidz biežāk, nekā to spēj Ziemassvētku vecītis!",
+      "Lai sirdī ir vieta brīnumiem, prātā – gaišām domām, bet dzīvē – siltiem cilvēkiem.",
+      "Lai nākamais gads nav perfekts, bet ir īsts, piepildīts un savējais!",
+      "Lai pietiek drosmes sapņot, viegluma smieties un gudrības priecāties par to, kas jau ir.",
+      "Lai dzīve pārsteidz ar daudzām mazām, skaistām nejaušībām!",
+      "Lai viss svarīgais atrod savu vietu, viss liekais – izeju!",
+      "Lai Ziemassvētku brīnumi ielādējas bez aiztures un laime darbojas bez kļūdām!",
+      "Lai Jaunajā gadā dzīves algoritms vienmēr atrod īsāko ceļu uz laimi!",
+      "Lai visas labās lietas sinhronizējas un laimei nekad nepietrūkst atmiņas!",
+      "Lai dzīvē vairāk patīkamu pārsteigumu nekā neizlasītu paziņojumu!",
+      "Mazliet sniega, daudz siltuma un bezgalīgi daudz iemeslu būt laimīgam!",
+      "Lai acīs mirdz zvaigznes, sirdī dzīvo miers un ikdienā netrūkst mazu brīnumu!",
+      "Lai siltums nav tikai kamīnā, bet arī cilvēkos līdzās!",
+      "Lai sapņi nepaliek zem eglītes, bet dodas līdzi Jaunajā gadā!",
+      "Ziemassvētku vecītis jau ir informēts. Par pārējo – lai lemj liktenis!",
+      "Lai Jaunajā gadā ir tik daudz prieka, ka pat kalendārā nepietiek vietas!",
+      "Atļauts sapņot lielākus sapņus un baudīt dzīvi bez lietošanas instrukcijas!",
+      "Lai dzīve ir kā svētku eglīte – krāsaina, mirdzoša un ar patīkamiem pārsteigumiem!",
+      "Jaunais gads – jauna versija! Bez liekām kļūdām un ar neierobežotu laimes ietilpību!"
+    ];
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 2.7, window.innerWidth < 600 ? 11.2 : 9.4);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 1.5;
+    controls.enablePan = false;
+    controls.minDistance = 4.5;
+    controls.maxDistance = 15;
+    controls.target.set(0, 2.2, 0);
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+    const dirLight = new THREE.DirectionalLight(0xfff3c4, 1.7);
+    dirLight.position.set(5, 10, 5);
+    scene.add(dirLight);
+    const rimLight = new THREE.DirectionalLight(0x90caf9, 0.7);
+    rimLight.position.set(-5, 3, -5);
+    scene.add(rimLight);
+
+    const tree = new THREE.Group();
+
+    // Stumbrs
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.25, 0.35, 1, 12),
+      new THREE.MeshStandardMaterial({ color: 0x4e342e, roughness: 0.9 })
+    );
+    trunk.position.y = 0.5;
+    tree.add(trunk);
+
+    // Eglītes zari (līmeņi)
+    const levels = [
+      { r: 1.85, h: 1.8, y: 1.6 },
+      { r: 1.45, h: 1.6, y: 2.6 },
+      { r: 1.05, h: 1.4, y: 3.5 },
+      { r: 0.65, h: 1.1, y: 4.3 }
+    ];
+    const pineMat = new THREE.MeshStandardMaterial({ color: 0x1b5e20, roughness: 0.78 });
+    levels.forEach(l => {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(l.r, l.h, 20), pineMat);
+      cone.position.y = l.y;
+      tree.add(cone);
+    });
+
+    // Atrod īsto ārējo egles virsmas rādiusu un slīpumu konkrētā augstumā y
+    function getTreeSurfaceAtY(y) {
+      let bestR = 0;
+      let bestSlope = 0;
+      for (const l of levels) {
+        const yBottom = l.y - l.h / 2;
+        const yTop = l.y + l.h / 2;
+        if (y >= yBottom && y <= yTop) {
+          const r = l.r * (yTop - y) / l.h;
+          if (r > bestR) {
+            bestR = r;
+            bestSlope = Math.atan2(l.r, l.h);
+          }
+        }
+      }
+      return { r: bestR, slope: bestSlope };
+    }
+
+    // --- Gaišāka, dzeltenīgāka zelta galotne ---
+    const finialPoints = [
+      new THREE.Vector2(0.14, 0.0),
+      new THREE.Vector2(0.08, 0.22),
+      new THREE.Vector2(0.28, 0.38),
+      new THREE.Vector2(0.32, 0.52),
+      new THREE.Vector2(0.24, 0.68),
+      new THREE.Vector2(0.07, 0.76),
+      new THREE.Vector2(0.17, 0.88),
+      new THREE.Vector2(0.13, 1.02),
+      new THREE.Vector2(0.04, 1.48),
+      new THREE.Vector2(0.005, 1.56)
+    ];
+    const finialGeo = new THREE.LatheGeometry(finialPoints, 32);
+    const finialMat = new THREE.MeshStandardMaterial({
+      color: 0xffeb3b,
+      emissive: 0xffb300,
+      emissiveIntensity: 0.45,
+      metalness: 0.65,
+      roughness: 0.14
+    });
+    const topper = new THREE.Mesh(finialGeo, finialMat);
+    topper.position.y = 4.65;
+    tree.add(topper);
+
+    const topperLight = new THREE.PointLight(0xffe066, 1.6, 4.5);
+    topperLight.position.set(0, 5.2, 0);
+    tree.add(topperLight);
+
+    // --- Rotājumi: piparkūkas, mandarīni, bumbiņas, dāvaniņas, lampiņas ---
+    const ornamentColors = [0xffd54f, 0xe53935, 0xfff8e1, 0xff8f00, 0x4fc3f7];
+    const goldHookMat = new THREE.MeshStandardMaterial({ color: 0xffd54f, metalness: 0.7, roughness: 0.25 });
+
+    // Neliels āķītis/stiprinājums, kas ieiet zarā (uz -Z un +Y pusi pēc lookAt)
+    function addHanger(group, topY) {
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, 0.024, 10), goldHookMat);
+      cap.position.set(0, topY, 0);
+      group.add(cap);
+
+      const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.075, 6), goldHookMat);
+      wire.position.set(0, topY + 0.032, -0.022);
+      wire.rotation.x = -0.6; // noliekts uz iekšu, zarā
+      group.add(wire);
+    }
+
+    // Sirdsveida piparkūkas ģeometrija
+    function createHeartShapeGeometry() {
+      const s = new THREE.Shape();
+      s.moveTo(0, -0.09);
+      s.bezierCurveTo(0.12, 0.0, 0.12, 0.12, 0.05, 0.12);
+      s.bezierCurveTo(0.02, 0.12, 0, 0.09, 0, 0.07);
+      s.bezierCurveTo(0, 0.09, -0.02, 0.12, -0.05, 0.12);
+      s.bezierCurveTo(-0.12, 0.12, -0.12, 0.0, 0, -0.09);
+      const geo = new THREE.ExtrudeGeometry(s, {
+        depth: 0.03,
+        bevelEnabled: true,
+        bevelThickness: 0.01,
+        bevelSize: 0.01,
+        bevelSegments: 2
+      });
+      geo.center();
+      return geo;
+    }
+
+    const heartCookieGeo = createHeartShapeGeometry();
+    const cookieMat = new THREE.MeshStandardMaterial({ color: 0xa0522d, roughness: 0.85 });
+    const icingMat = new THREE.MeshStandardMaterial({ color: 0xfff8e1, roughness: 0.6 });
+
+    function createGingerbread(isHeart) {
+      const g = new THREE.Group();
+      if (isHeart) {
+        const cookie = new THREE.Mesh(heartCookieGeo, cookieMat);
+        g.add(cookie);
+        const dot = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8), icingMat);
+        dot.position.set(0, 0.01, 0.025);
+        g.add(dot);
+      } else {
+        const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.03, 18), cookieMat);
+        disc.rotation.x = Math.PI / 2;
+        g.add(disc);
+        const icing = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.012, 8, 18), icingMat);
+        icing.position.z = 0.016;
+        g.add(icing);
+      }
+      addHanger(g, 0.09);
+      return g;
+    }
+
+    function createMandarin() {
+      const g = new THREE.Group();
+      const fruit = new THREE.Mesh(
+        new THREE.SphereGeometry(0.088, 14, 12),
+        new THREE.MeshStandardMaterial({ color: 0xff7000, roughness: 0.55 })
+      );
+      fruit.scale.set(1, 0.86, 1);
+      g.add(fruit);
+
+      const leaf = new THREE.Mesh(
+        new THREE.BoxGeometry(0.045, 0.01, 0.085),
+        new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.7 })
+      );
+      leaf.position.set(0.02, 0.075, 0.01);
+      leaf.rotation.set(0.2, 0.4, -0.35);
+      g.add(leaf);
+      addHanger(g, 0.076);
+      return g;
+    }
+
+    function createBauble(colorHex) {
+      const g = new THREE.Group();
+      const ball = new THREE.Mesh(
+        new THREE.SphereGeometry(0.08, 14, 14),
+        new THREE.MeshStandardMaterial({ color: colorHex, metalness: 0.5, roughness: 0.2 })
+      );
+      g.add(ball);
+      addHanger(g, 0.08);
+      return g;
+    }
+
+    function createMiniGift(colorHex, ribbonHex) {
+      const g = new THREE.Group();
+      const box = new THREE.Mesh(
+        new THREE.BoxGeometry(0.14, 0.14, 0.14),
+        new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.4 })
+      );
+      const rMat = new THREE.MeshStandardMaterial({ color: ribbonHex, metalness: 0.5, roughness: 0.3 });
+      const r1 = new THREE.Mesh(new THREE.BoxGeometry(0.155, 0.155, 0.035), rMat);
+      const r2 = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.155, 0.155), rMat);
+      g.add(box, r1, r2);
+      addHanger(g, 0.075);
+      return g;
+    }
+
+    const totalOrnaments = 50;
+    const placedPositions = [];
+    const minDist = 0.3;
+
+    for (let i = 0; i < totalOrnaments; i++) {
+      let x = 0, y = 1, z = 0, surface = { r: 1, slope: 0.6 }, angle = 0;
+      let found = false;
+
+      // Meklējam brīvu vietu uz konusa virsmas, lai mantiņas nepārklātos
+      for (let attempt = 0; attempt < 40; attempt++) {
+        // Vienmērīgāks sadalījums pa augstumu (vairāk vietas apakšā, mazāk augšā)
+        const u = Math.random();
+        y = 0.85 + (1 - Math.sqrt(1 - u * 0.96)) * 3.55;
+        surface = getTreeSurfaceAtY(y);
+        if (surface.r < 0.16) continue;
+
+        angle = Math.random() * Math.PI * 2;
+        const kind = i % 5;
+        // Neliela nobīde uz āru: piparkūkas un lampiņas piekļaujas ciešāk, pārējās nedaudz ieguļas zaros
+        const offset = kind === 1 ? 0.015 : (kind === 4 ? 0.02 : 0.042);
+        const radius = surface.r + offset;
+
+        x = Math.cos(angle) * radius;
+        z = Math.sin(angle) * radius;
+
+        const tooClose = placedPositions.some(p =>
+          Math.hypot(p.x - x, p.y - y, p.z - z) < minDist
+        );
+        if (!tooClose) {
+          found = true;
+          break;
+        }
+      }
+
+      if (!found) continue;
+      placedPositions.push({ x, y, z });
+
+      const col = ornamentColors[i % ornamentColors.length];
+      let obj;
+      const kind = i % 5;
+
+      if (kind === 0) {
+        obj = createMandarin();
+        obj.position.set(x, y, z);
+        obj.lookAt(x * 2, y, z * 2);
+      } else if (kind === 1) {
+        obj = createGingerbread(i % 2 === 0);
+        obj.position.set(x, y, z);
+        obj.lookAt(x * 2, y, z * 2);
+        obj.rotateX(-surface.slope); // piekļaujas konusa slīpumam
+      } else if (kind === 2) {
+        obj = createBauble(col);
+        obj.position.set(x, y, z);
+        obj.lookAt(x * 2, y, z * 2);
+      } else if (kind === 3) {
+        obj = createMiniGift(i % 2 === 0 ? 0xc62828 : 0x1565c0, 0xffd54f);
+        obj.position.set(x, y, z);
+        obj.lookAt(x * 2, y, z * 2);
+        obj.rotateY((Math.random() - 0.5) * 0.5);
+      } else {
+        obj = new THREE.Mesh(
+          new THREE.SphereGeometry(0.055, 8, 8),
+          new THREE.MeshBasicMaterial({ color: 0xfff3c4 })
+        );
+        obj.position.set(x, y, z);
+      }
+
+      tree.add(obj);
+    }
+
+    // --- Novēlējuma tekstūra uz eglītes apakšas ---
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+    const wishTexture = new THREE.CanvasTexture(canvas);
+
+    function wrapText(text, maxWidth) {
+      const words = text.split(' ');
+      const lines = [];
+      let line = '';
+      for (const word of words) {
+        const test = line ? line + ' ' + word : word;
+        if (ctx.measureText(test).width > maxWidth && line) {
+          lines.push(line);
+          line = word;
+        } else {
+          line = test;
+        }
+      }
+      if (line) lines.push(line);
+      return lines;
+    }
+
+    let lastIndex = -1;
+    function showRandomWish() {
+      let idx;
+      do {
+        idx = Math.floor(Math.random() * wishes.length);
+      } while (idx === lastIndex && wishes.length > 1);
+      lastIndex = idx;
+
+      ctx.clearRect(0, 0, 512, 512);
+      ctx.fillStyle = '#0f1c18';
+      ctx.beginPath();
+      ctx.arc(256, 256, 250, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#ffd54f';
+      ctx.lineWidth = 8;
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffd54f';
+      ctx.font = 'bold 26px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('✨ NOVĒLĒJUMS ✨', 256, 130);
+
+      ctx.fillStyle = '#fff8e1';
+      ctx.font = 'bold 30px Segoe UI, sans-serif';
+      const lines = wrapText(wishes[idx], 370);
+      const lineHeight = 40;
+      const startY = 270 - ((lines.length - 1) * lineHeight) / 2;
+      lines.forEach((l, i) => ctx.fillText(l, 256, startY + i * lineHeight));
+
+      wishTexture.needsUpdate = true;
+    }
+
+    const bottomDisk = new THREE.Mesh(
+      new THREE.CircleGeometry(1.82, 32),
+      new THREE.MeshBasicMaterial({ map: wishTexture })
+    );
+    bottomDisk.rotation.x = Math.PI / 2;
+    bottomDisk.position.y = -0.01;
+    tree.add(bottomDisk);
+
+    showRandomWish();
+    scene.add(tree);
+
+    // Pieskāriens / klikšķis uz apakšas vai galotnes, lai nomainītu novēlējumu
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let downX = 0, downY = 0;
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      downX = e.clientX;
+      downY = e.clientY;
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 10) return;
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      if (raycaster.intersectObjects([bottomDisk, topper]).length > 0) {
+        showRandomWish();
+      }
+    });
+
+    const btn = document.getElementById('toggleSpin');
+    btn.addEventListener('click', () => {
+      controls.autoRotate = !controls.autoRotate;
+      btn.textContent = `Lai griežas pati: ${controls.autoRotate ? 'IESLĒGTS' : 'IZSLĒGTS'}`;
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
